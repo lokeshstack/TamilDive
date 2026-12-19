@@ -5,7 +5,7 @@ export interface SubmitAnswerOptions {
   acceptedSuggestion?: boolean;
 }
 
-const CLIENT_TIMEOUT_MS = 12000;
+const CLIENT_TIMEOUT_MS = 20000;
 
 /**
  * Submits a player's answer to the secure Next.js API route (`/api/tamildive/submit`).

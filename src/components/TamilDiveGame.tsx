@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState, FormEvent, CSSProperties } from "react";
 import {
   AnswerEntry,
+  DEFAULT_ANSWER_PLACEHOLDER,
   PROMPTS_PER_ROUND,
   PromptItem,
   SceneName,
   TIER_LIST,
   TIERS_BY_ID,
+  getRankForScore,
   pickRandomPrompts
 } from "@/lib/gameData";
 import { StreakStore } from "@/lib/streakStore";
@@ -31,14 +33,6 @@ interface PendingSuggestion {
 
 const TOTAL_SECONDS = 25;
 const TIMER_CIRCUMFERENCE = 2 * Math.PI * 26; // r = 26 -> 163.36
-
-function getVerdict(score: number): string {
-  if (score >= 560) return "Gopuram Legend";
-  if (score >= 420) return "Deep Sea Pearl";
-  if (score >= 280) return "Temple Scholar";
-  if (score >= 150) return "Coastal Explorer";
-  return "Warming Up";
-}
 
 function prefersReducedMotion(): boolean {
   return (
@@ -232,6 +226,20 @@ export default function TamilDiveGame() {
         const result = await submitAnswer(prompt.id, rawAnswer, { acceptedSuggestion });
         const tier = TIERS_BY_ID[result.tierId] ?? TIER_LIST[0];
 
+        // If Gemini is temporarily busy/unavailable or unconfigured, never award fake random points.
+        // Pause the timer on the Prompt screen so the player can retry cleanly.
+        if (result.status === "unavailable") {
+          submittingRef.current = false;
+          setIsSubmitting(false);
+          setInputHint(
+            result.reason || "AI judge is temporarily busy. Tap Submit to try again."
+          );
+          showToast(
+            result.reason || "AI judge is briefly busy — tap Submit to retry."
+          );
+          return;
+        }
+
         // If Gemini flagged a clear typo, pause timer and offer "Did you mean...?" chips
         if (result.status === "misspelled" && !acceptedSuggestion && result.suggestedAnswer) {
           const uniqueSuggestions =
@@ -263,6 +271,7 @@ export default function TamilDiveGame() {
           prompt,
           text: rawAnswer,
           status: result.status,
+          invalidKind: result.invalidKind,
           canonicalAnswer: result.canonicalAnswer,
           suggestions: result.suggestions,
           reason: result.reason,
@@ -496,7 +505,8 @@ export default function TamilDiveGame() {
     const emojiRow = answers
       .map((a) => (a.isEmpty ? "⏳" : a.status === "invalid" ? "❌" : a.tier.emoji))
       .join("");
-    const text = `TamilDive${modeTag}\n${date}\n${emojiRow}\nScore: ${totalScore}/700`;
+    const rank = getRankForScore(totalScore).tamilName;
+    const text = `TamilDive${modeTag}\n${date}\n${emojiRow}\nScore: ${totalScore}/700 · ${rank}`;
 
     try {
       if (navigator.clipboard && window.isSecureContext) {
@@ -768,7 +778,7 @@ export default function TamilDiveGame() {
                 className="answer-input"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                placeholder={currentPrompt?.placeholder ?? "Type in English, தமிழ் or Tanglish…"}
+                placeholder={DEFAULT_ANSWER_PLACEHOLDER}
                 disabled={inputLocked}
                 autoComplete="off"
                 autoCapitalize="words"
@@ -879,18 +889,25 @@ export default function TamilDiveGame() {
                   {lastReveal.isEmpty
                     ? "Time Ran Out"
                     : lastReveal.status === "invalid"
-                      ? "Not Quite"
+                      ? lastReveal.invalidKind === "gibberish"
+                        ? "Unrecognized Input"
+                        : "Not Valid"
                       : "Rarity Revealed"}
                 </p>
                 <h2
-                  className="reveal-tier-name"
+                  className={`reveal-tier-name${lastReveal.isEmpty || lastReveal.status === "invalid" ? "" : " tamil"}`}
                   id="revealTierName"
+                  lang={lastReveal.isEmpty || lastReveal.status === "invalid" ? "en" : "ta"}
                   style={{ ["--reveal-accent" as string]: revealAccent }}
                 >
                   {lastReveal.isEmpty
                     ? "Missed Dive"
                     : lastReveal.status === "invalid"
-                      ? "Off Target"
+                      ? lastReveal.invalidKind === "gibberish"
+                        ? "Gibberish"
+                        : lastReveal.invalidKind === "placeholder"
+                          ? "No Answer"
+                          : "Off Target"
                       : lastReveal.tier.name}
                 </h2>
                 <div
@@ -954,11 +971,6 @@ export default function TamilDiveGame() {
                 </button>
 
                 <p className="reveal-footer-score">Total so far: {totalScore} / 700 pts</p>
-                {lastReveal.source === "fallback" && (
-                  <p className="reveal-fallback-note">
-                    Mock scoring active — add GEMINI_API_KEY in .env.local for live AI judging
-                  </p>
-                )}
               </div>
             )}
           </section>
@@ -979,7 +991,9 @@ export default function TamilDiveGame() {
                   <span className="results-score-big">{displayScore}</span>
                   <span className="results-score-den">/ 700</span>
                 </div>
-                <div className="results-verdict">{getVerdict(totalScore)}</div>
+                <div className="results-verdict tamil" lang="ta">
+                  {getRankForScore(totalScore).tamilName}
+                </div>
                 <div className="emoji-strip" aria-label="Emoji score summary">
                   {answers
                     .map((a) => (a.isEmpty ? "⏳" : a.status === "invalid" ? "❌" : a.tier.emoji))
@@ -1004,7 +1018,11 @@ export default function TamilDiveGame() {
                   const tierLabel = a.isEmpty
                     ? "Missed"
                     : a.status === "invalid"
-                      ? "Not valid"
+                      ? a.invalidKind === "gibberish"
+                        ? "Gibberish"
+                        : a.invalidKind === "placeholder"
+                          ? "No answer"
+                          : "Not valid"
                       : a.tier.name;
                   const ansLabel = a.isEmpty
                     ? "Timed out"

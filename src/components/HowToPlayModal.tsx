@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { TIER_LIST } from "@/lib/gameData";
+import { SCORE_RANKS, TIER_LIST } from "@/lib/gameData";
 import { TierIcon } from "@/components/TierIcon";
 
 interface HowToPlayModalProps {
@@ -116,10 +116,38 @@ export function HowToPlayModal({ isOpen, onClose }: HowToPlayModalProps) {
                 <TierIcon tierId={tier.id} />
               </div>
               <div>
-                <div className="tier-guide-name">{tier.name}</div>
+                <div className="tier-guide-name tamil" lang="ta">
+                  {tier.name}
+                </div>
                 <div className="tier-guide-sub">{tier.subtitle}</div>
               </div>
               <div className="tier-guide-pts">{tier.points} pts</div>
+            </li>
+          ))}
+        </ul>
+
+        <div className="kasavu-divider" aria-hidden="true">
+          <svg viewBox="0 0 420 12" preserveAspectRatio="xMidYMid meet">
+            <line
+              x1="0"
+              y1="6"
+              x2="420"
+              y2="6"
+              stroke="var(--divider-gold)"
+              strokeWidth="1.2"
+              strokeDasharray="4 6"
+            />
+          </svg>
+        </div>
+
+        <p className="tier-guide-title">Score Ranks (out of 700)</p>
+        <ul className="rank-table">
+          {SCORE_RANKS.map((rank) => (
+            <li key={rank.label} className="rank-row">
+              <span className="rank-score">{rank.label}</span>
+              <span className="rank-name tamil" lang="ta">
+                {rank.tamilName}
+              </span>
             </li>
           ))}
         </ul>
